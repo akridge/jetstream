@@ -65,6 +65,7 @@ fn map_open_save_rename_delete_conflict_and_free_up_space() {
         return;
     }
     let rt = tokio::runtime::Runtime::new().unwrap();
+    let _context = rt.enter();
     let http = GcsClient::http_client();
     let client = GcsClient::with_base(http.clone(), &base, Arc::new(TokenProvider::none(http.clone())));
     let put = |name: &str, data: &[u8]| {
@@ -74,7 +75,7 @@ fn map_open_save_rename_delete_conflict_and_free_up_space() {
         let info = rt.block_on(client.get_object("bucket", name)).unwrap()?;
         Some(rt.block_on(client.download_range("bucket", name, info.generation.as_deref(), 0, info.size.max(1) - 1)).unwrap())
     };
-    rt.block_on(http.post(format!("{base}/storage/v1/b")).json(&serde_json::json!({ "name": "bucket" })).send()).unwrap();
+    rt.block_on(async { http.post(format!("{base}/storage/v1/b")).json(&serde_json::json!({ "name": "bucket" })).send().await }).unwrap();
     put("data/a.txt", b"hello");
     put("data/sub/b.txt", &vec![7u8; 300_000]);
 
