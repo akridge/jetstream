@@ -336,7 +336,7 @@ pub async fn upload_files(
     Ok(report.finish(OpKind::Upload, started))
 }
 
-fn file_crc(path: &Path) -> std::io::Result<u32> {
+pub(crate) fn file_crc(path: &Path) -> std::io::Result<u32> {
     use std::io::Read;
     let mut file = std::fs::File::open(path)?;
     let mut buf = vec![0u8; 1024 * 1024];
@@ -358,66 +358,78 @@ async fn upload_one(
     throttle: &Throttle,
     progress: &OpProgress,
 ) -> Result<Option<u64>, String> {
-    let cancelled = || progress.cancel.load(Ordering::Relaxed);
     let meta = tokio::fs::metadata(path).await.map_err(|e| e.to_string())?;
     if !meta.is_file() {
         return Err("folders are uploaded as a sync job, not here".into());
     }
-    let size = meta.len();
-    // The file's type and original dates go on the object.
-    let details = crate::gcs::UploadExtras::for_file(&meta, name);
+    // The file's type and original dates go on the object; existing objects are left alone.
+    let details = crate::gcs::UploadExtras { if_generation_match: Some("0".into()), ..crate::gcs::UploadExtras::for_file(&meta, name) };
+    match put_file(client, path, bucket, name, &details, throttle, &progress.cancel).await {
+        Ok(info) => Ok(Some(info.size)),
+        Err(GcsError::AlreadyExists) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Upload one local file as `name`, in one request or (when large) resumable chunks, with
+/// retries. `details` carries its type, dates and any generation precondition (a mismatch
+/// fails with `AlreadyExists`). Returns the new object.
+pub async fn put_file(
+    client: &GcsClient,
+    path: &Path,
+    bucket: &str,
+    name: &str,
+    details: &crate::gcs::UploadExtras,
+    throttle: &Throttle,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<ObjectInfo, GcsError> {
+    let cancelled = || cancel.load(Ordering::Relaxed);
+    let io = |e: std::io::Error| GcsError::Fatal(e.to_string());
+    let size = tokio::fs::metadata(path).await.map_err(io)?.len();
     if size <= SINGLE_REQUEST_LIMIT {
-        let data = tokio::fs::read(path).await.map_err(|e| e.to_string())?;
+        let data = tokio::fs::read(path).await.map_err(io)?;
         let crc = crc32c::crc32c(&data);
-        throttle.take(size, cancelled).await;
-        return match retry(|| client.upload_multipart_with(bucket, name, data.clone(), crc, true, &details)).await {
-            Ok(_) => Ok(Some(size)),
-            Err(GcsError::AlreadyExists) => Ok(None),
-            Err(e) => Err(e.to_string()),
-        };
+        throttle.take(data.len() as u64, cancelled).await;
+        return retry(|| client.upload_multipart_with(bucket, name, data.clone(), crc, false, details)).await;
     }
 
     let owned = path.to_path_buf();
-    let crc = tokio::task::spawn_blocking(move || file_crc(&owned)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
-    let session = match retry(|| client.start_resumable_extras(bucket, name, size, Some(crc), true, &details)).await {
-        Ok(uri) => uri,
-        Err(GcsError::AlreadyExists) => return Ok(None),
-        Err(e) => return Err(e.to_string()),
-    };
-    let mut file = tokio::fs::File::open(path).await.map_err(|e| e.to_string())?;
+    let crc = tokio::task::spawn_blocking(move || file_crc(&owned)).await.map_err(|e| GcsError::Fatal(e.to_string()))?.map_err(io)?;
+    let session = retry(|| client.start_resumable_extras(bucket, name, size, Some(crc), false, details)).await?;
+    let mut file = tokio::fs::File::open(path).await.map_err(io)?;
     let mut offset = 0u64;
     let mut attempts = 0;
-    while offset < size {
+    loop {
         if cancelled() {
-            return Err("stopped".into());
+            client.cancel_resumable(&session).await;
+            return Err(GcsError::Interrupted);
         }
-        let len = UPLOAD_CHUNK.min((size - offset) as usize);
+        let len = UPLOAD_CHUNK.min(size.saturating_sub(offset) as usize);
         let mut data = vec![0u8; len];
-        file.seek(std::io::SeekFrom::Start(offset)).await.map_err(|e| e.to_string())?;
-        file.read_exact(&mut data).await.map_err(|e| e.to_string())?;
+        file.seek(std::io::SeekFrom::Start(offset)).await.map_err(io)?;
+        file.read_exact(&mut data).await.map_err(io)?;
         throttle.take(len as u64, cancelled).await;
         match client.put_chunk(&session, offset, data, size, crc).await {
-            Ok(ResumableStatus::Complete(_)) => return Ok(Some(size)),
+            Ok(ResumableStatus::Complete(info)) => return Ok(info),
             Ok(ResumableStatus::Incomplete { offset: have }) => {
                 offset = have;
                 attempts = 0;
             }
-            Err(GcsError::Retryable(msg) | GcsError::Network(msg)) if attempts < 5 => {
+            Err(GcsError::Retryable(msg) | GcsError::Network(msg)) => {
                 attempts += 1;
+                if attempts > 5 {
+                    return Err(GcsError::Network(msg));
+                }
                 tokio::time::sleep(Duration::from_millis(500 * 2u64.pow(attempts))).await;
                 match client.query_resumable(&session, size, crc).await {
                     Ok(ResumableStatus::Incomplete { offset: have }) => offset = have,
-                    Ok(ResumableStatus::Complete(_)) => return Ok(Some(size)),
-                    Err(_) => {
-                        let _ = msg;
-                    }
+                    Ok(ResumableStatus::Complete(info)) => return Ok(info),
+                    Err(_) => {}
                 }
             }
-            Err(GcsError::AlreadyExists) => return Ok(None),
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(e),
         }
     }
-    Ok(Some(size))
 }
 
 #[cfg(test)]

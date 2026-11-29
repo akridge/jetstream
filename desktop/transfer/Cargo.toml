@@ -38,6 +38,12 @@ kamadak-exif = "0.6"
 mime_guess = "2"
 roxmltree = "0.20"
 
+# "Map in Explorer": the Windows Cloud Files API (as OneDrive uses), and drive letters.
+[target.'cfg(windows)'.dependencies]
+cloud-filter = "0.1"
+nt-time = "0.15"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }

@@ -144,3 +144,27 @@ jobs:
           tag_name: ${{ github.ref_name }}
           draft: true
           files: desktop/release/*-portable.zip
+
+  # "Map in Explorer" uses the Windows Cloud Files API, which only exists on Windows: test it
+  # there for real, against the Cloud Storage emulator (fake-gcs-server).
+  mount-test:
+    name: Map in Explorer test (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/transfer
+      - name: Cloud Storage emulator
+        shell: pwsh
+        run: |
+          curl.exe -sSfL -o fgs.tar.gz https://github.com/fsouza/fake-gcs-server/releases/download/v1.56.1/fake-gcs-server_1.56.1_Windows_amd64.tar.gz
+          New-Item -ItemType Directory -Force fgs | Out-Null
+          tar -xzf fgs.tar.gz -C fgs
+          "FAKE_GCS_SERVER=$PWD\fgs\fake-gcs-server.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Test
+        working-directory: desktop/transfer
+        run: cargo test --test mount_windows --test mount_remote --lib mount -- --nocapture

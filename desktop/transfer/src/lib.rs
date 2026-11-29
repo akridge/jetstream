@@ -19,6 +19,7 @@ pub mod fileops;
 pub mod gcs;
 pub mod localops;
 pub mod manifest;
+pub mod mount;
 pub mod onedrive;
 pub mod preview;
 pub mod receipt;

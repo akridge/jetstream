@@ -956,6 +956,7 @@ fn extras(ctx: &Ctx, file: &LocalFile) -> UploadExtras {
         live: Some(ctx.live_bytes.clone()),
         throttle: Some(ctx.opts.throttle.clone()),
         cancel: Some(ctx.cancel.clone()),
+        if_generation_match: None,
     }
 }
 

@@ -183,6 +183,9 @@ pub struct UploadExtras {
     pub throttle: Option<Arc<Throttle>>,
     /// Set to stop: interrupts a request the same way.
     pub cancel: Option<Arc<AtomicBool>>,
+    /// Replace only this generation of the object ("0": only if there's none). A mismatch
+    /// fails with `AlreadyExists`. Takes the place of `no_clobber` when set.
+    pub if_generation_match: Option<String>,
 }
 
 impl UploadExtras {
@@ -194,6 +197,14 @@ impl UploadExtras {
 
     fn content_type_for(&self, name: &str) -> String {
         self.content_type.clone().unwrap_or_else(|| guess_content_type(name))
+    }
+
+    fn push_precondition(&self, url: &mut String, no_clobber: bool) {
+        match (&self.if_generation_match, no_clobber) {
+            (Some(generation), _) => url.push_str(&format!("&ifGenerationMatch={}", encode(generation))),
+            (None, true) => url.push_str("&ifGenerationMatch=0"),
+            (None, false) => {}
+        }
     }
 
     fn interrupted(&self) -> bool {
@@ -466,9 +477,7 @@ impl GcsClient {
         body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
 
         let mut url = format!("{}/upload/storage/v1/b/{}/o?uploadType=multipart", self.base, encode(bucket));
-        if no_clobber {
-            url.push_str("&ifGenerationMatch=0");
-        }
+        extras.push_precondition(&mut url, no_clobber);
         let request = self.http.post(url).header(CONTENT_TYPE, format!("multipart/related; boundary={boundary}"));
         let response = self.send_body(request, body, extras).await?;
         if !response.status().is_success() {
@@ -533,9 +542,7 @@ impl GcsClient {
             encode(bucket),
             encode(name)
         );
-        if no_clobber {
-            url.push_str("&ifGenerationMatch=0");
-        }
+        extras.push_precondition(&mut url, no_clobber);
         let metadata = object_metadata(name, crc, extras);
         let response = self
             .send(
