@@ -167,4 +167,10 @@ jobs:
           "FAKE_GCS_SERVER=$PWD\fgs\fake-gcs-server.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Test
         working-directory: desktop/transfer
-        run: cargo test --test mount_windows --test mount_remote --lib mount -- --nocapture
+        env:
+          # Fail rather than skip if this runner has no Cloud Files API.
+          JETSTREAM_REQUIRE_CLOUD_FILES: "1"
+        run: |
+          cargo test --lib mount::
+          cargo test --test mount_remote
+          cargo test --test mount_windows -- --nocapture

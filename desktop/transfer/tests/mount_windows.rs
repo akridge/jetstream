@@ -60,6 +60,7 @@ fn cmd(args: &str, dir: &Path) {
 fn map_open_save_rename_delete_conflict_and_free_up_space() {
     let Some((_emulator, base)) = start_emulator() else { return };
     if !cloudfiles::supported() {
+        assert!(std::env::var_os("JETSTREAM_REQUIRE_CLOUD_FILES").is_none(), "this Windows has no Cloud Files API");
         eprintln!("this Windows has no Cloud Files API; skipped");
         return;
     }
