@@ -659,6 +659,11 @@ impl Manager {
             cache_dirty: AtomicBool::new(true),
         });
         let connection = Session::new().connect(&mapping.path, Filter(shared.clone())).context("couldn't connect the folder")?;
+        // The top folder is an ordinary folder, not a placeholder, so Windows never asks for
+        // its contents: list it now (folders inside it are listed when opened).
+        if let Err(e) = shared.refresh_folder(&mapping.prefix) {
+            shared.event("problem", None, format!("Couldn't list the folder: {e}"));
+        }
         shared.status.lock().unwrap().connected = true;
         {
             let shared = shared.clone();

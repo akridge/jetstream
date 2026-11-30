@@ -37,6 +37,8 @@
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import LibraryBig from '@lucide/svelte/icons/library-big';
   import Star from '@lucide/svelte/icons/star';
+  import HardDrive from '@lucide/svelte/icons/hard-drive';
+  import { mounts } from '../lib/mounts.svelte.js';
   import { thumbLoader } from '../lib/thumbs.svelte.js';
   import { app } from '../lib/state.svelte.js';
   import { cloudOps } from '../lib/cloudops.svelte.js';
@@ -326,6 +328,7 @@
       ...(one?.is_folder ? [{ label: 'Sync to… (gcloud rsync)', icon: FolderSync, run: () => (syncDialog = itemFor(one)) }] : []),
       ...(one?.is_folder ? [{ label: 'Total size', icon: Sigma, run: () => computeTotals(one.path) }] : []),
       ...(one?.is_folder ? [fixDetailsItem(one.path), catalogItem(one.path)] : []),
+      ...(one?.is_folder && mounts.supported ? [mapItem(one.path)] : []),
       'separator',
       {
         label: n > 1 ? `Delete ${n} items` : 'Delete',
@@ -366,6 +369,15 @@
   }
 
   /** "Fix file details…" for a folder: with dates from this computer when it's a synced folder. */
+  let mapped = $derived(bucket ? mounts.mappingFor(bucket, prefix) : null);
+
+  function mapItem(path) {
+    const inside = mounts.mappingFor(bucket, path);
+    return inside
+      ? { label: 'Open in Explorer', icon: HardDrive, run: () => mounts.open(inside.id, path) }
+      : { label: 'Map in Explorer…', icon: HardDrive, run: () => mounts.ask(bucket, path) };
+  }
+
   function fixDetailsItem(path) {
     const synced = app.presetForCloudPath(bucket, path);
     const exact = synced && normalizeDest(synced.destination) === normalizeDest(`${bucket}/${path}`);
@@ -620,6 +632,13 @@
             <button class="btn ghost sm" disabled={counting} onclick={() => computeTotals(prefix)}><Sigma size={14} /> Size</button>
             {#if keepsDeleted}
               <button class="btn ghost sm" title="Files deleted from this folder that can still be restored" onclick={() => loadTrash()}><History size={14} /> Recently deleted</button>
+            {/if}
+          {/if}
+          {#if !trash && mounts.supported && !selectedEntries.length}
+            {#if mapped}
+              <button class="btn ghost sm" title={`Mapped as ${mapped.name}: open this folder in File Explorer`} onclick={() => mounts.open(mapped.id, prefix)}><HardDrive size={14} /> Open in Explorer</button>
+            {:else}
+              <button class="btn ghost sm" title="Show this folder in File Explorer: files download when opened and upload when saved" onclick={() => mounts.ask(bucket, prefix)}><HardDrive size={14} /> Map in Explorer…</button>
             {/if}
           {/if}
           {#if !trash}

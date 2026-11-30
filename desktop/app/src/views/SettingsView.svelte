@@ -8,6 +8,8 @@
   import Gauge from '@lucide/svelte/icons/gauge';
   import { app, notifyLevel } from '../lib/state.svelte.js';
   import { api, apiBase } from '../lib/api.js';
+  import MappedBucketsCard from '../components/MappedBucketsCard.svelte';
+  import { mounts } from '../lib/mounts.svelte.js';
   import { clearThumbnailCache, ensureNotificationPermission, isDesktop, openClassic, openUrl, setThumbnailCacheLimit, thumbnailCacheInfo } from '../lib/platform.js';
   import { bytes, count } from '../lib/format.js';
 
@@ -240,6 +242,10 @@
         </span>
       </div>
     </div>
+
+    {#if mounts.supported || mounts.mappings.length}
+      <MappedBucketsCard />
+    {/if}
 
     {#if isDesktop}
       <div class="card panel">

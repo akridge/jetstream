@@ -1,4 +1,6 @@
 <script>
+  import HardDrive from '@lucide/svelte/icons/hard-drive';
+  import { mounts } from '../lib/mounts.svelte.js';
   // Ctrl+K / ⌘K: jump anywhere or do anything by typing. Every view, every synced folder's
   // actions, recent buckets and the app-wide actions, filtered as you type.
   import { onMount, tick } from 'svelte';
@@ -79,6 +81,14 @@
         { section: p.name, label: `Edit ${p.name}`, icon: Pencil, run: () => app.editFolder(p), folder: true },
         { section: p.name, label: `Tags for ${p.name}`, icon: Tag, run: () => (app.tagsSheet = [p]), folder: true },
       );
+    }
+    for (const m of mounts.mappings) {
+      list.push({ section: 'Mapped in Explorer', label: `Open ${m.name} in Explorer`, hint: m.drive_letter ? `${m.drive_letter}:` : `gs://${m.bucket}/${m.prefix}`, icon: HardDrive, run: () => mounts.open(m.id) });
+      list.push({ section: 'Mapped in Explorer', label: `Free up space in ${m.name}`, icon: HardDrive, run: () => mounts.freeUpSpace(m.id) });
+    }
+    if (mounts.supported && app.cloudLocation?.bucket) {
+      const { bucket, prefix } = app.cloudLocation;
+      list.push({ section: 'Mapped in Explorer', label: `Map gs://${bucket}/${prefix || ''} in Explorer…`, icon: HardDrive, run: () => mounts.ask(bucket, prefix || '') });
     }
     for (const s of app.prefs.starred || []) list.push({ section: 'Starred', label: `Open gs://${s.bucket}/${s.prefix}`, icon: Cloud, run: () => app.openCloud(s.bucket, s.prefix) });
     for (const b of app.prefs.recent_buckets || []) list.push({ section: 'Buckets', label: `Open gs://${b}`, icon: Cloud, run: () => openCloud(b) });

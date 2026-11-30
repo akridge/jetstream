@@ -9,6 +9,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod mounts;
+
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -1299,6 +1301,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(Server::default())
         .manage(Core::default())
+        .manage(mounts::Mounts::default())
         .invoke_handler(tauri::generate_handler![
             server_status,
             server_log,
@@ -1347,7 +1350,15 @@ fn main() {
             make_receipt,
             list_receipts,
             read_receipt,
-            receipt_html
+            receipt_html,
+            mounts::mount_info,
+            mounts::mount_check,
+            mounts::mount_add,
+            mounts::mount_open,
+            mounts::mount_free_space,
+            mounts::mount_refresh,
+            mounts::mount_update,
+            mounts::mount_remove
         ])
         .setup(|app| {
             build_tray(app.handle())?;
@@ -1355,6 +1366,7 @@ fn main() {
                 app.state::<Server>().push_log(format!("Could not launch server: {err}"));
                 set_status(app.handle(), Phase::Failed, Some("The bundled JetStream server could not be launched.".into()));
             }
+            mounts::start_all(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1380,6 +1392,7 @@ fn main() {
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
+            mounts::stop_all(app);
             app.state::<Server>().stop();
         }
     });

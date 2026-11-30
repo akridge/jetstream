@@ -12,6 +12,8 @@
   import TagsSheet from './components/TagsSheet.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import WhatsNewSheet from './components/WhatsNewSheet.svelte';
+  import MapSheet from './components/MapSheet.svelte';
+  import { mounts } from './lib/mounts.svelte.js';
   import FoldersView from './views/FoldersView.svelte';
   import ActivityView from './views/ActivityView.svelte';
   import SettingsView from './views/SettingsView.svelte';
@@ -55,6 +57,11 @@
   // Watch synced folders for new files (re-watched when folders are added or removed).
   $effect(() => {
     if (app.loaded) folderStatus.watch($state.snapshot(app.presets));
+  });
+
+  // Mapped buckets (Windows): their status and what they report.
+  $effect(() => {
+    if (app.loaded) mounts.start();
   });
 
   $effect(() => {
@@ -109,6 +116,11 @@
   {/if}
   {#if app.whatsNew}
     <WhatsNewSheet version={app.whatsNew} />
+  {/if}
+  {#if mounts.dialog}
+    {#key mounts.dialog}
+      <MapSheet target={mounts.dialog} onclose={() => (mounts.dialog = null)} />
+    {/key}
   {/if}
   {#if app.paletteOpen}
     <CommandPalette />

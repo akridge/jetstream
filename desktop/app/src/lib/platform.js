@@ -430,3 +430,48 @@ export async function listReceipts(folderName) {
   if (!isDesktop) return [];
   return invoke('list_receipts', { folderName });
 }
+
+// ----- Map in Explorer (Windows) -------------------------------------------------------------
+
+/** Mapped buckets and whether this computer can map them. */
+export async function mountInfo() {
+  if (!isDesktop) return { supported: false, root: '', mappings: [], free_letter: null };
+  return invoke('mount_info');
+}
+
+/** What the Map sheet needs to know about a bucket: can this account write, does it keep deleted files. */
+export async function mountCheck(bucket, prefix, name) {
+  return invoke('mount_check', { bucket, prefix, name });
+}
+
+export async function mountAdd(request) {
+  return invoke('mount_add', { request });
+}
+
+export async function mountOpen(id, prefix = null) {
+  return invoke('mount_open', { id, prefix });
+}
+
+export async function mountFreeSpace(id) {
+  return invoke('mount_free_space', { id });
+}
+
+export async function mountRefresh(id) {
+  return invoke('mount_refresh', { id });
+}
+
+/** Change the cache limit (bytes) or drive letter ('' removes it); null leaves either as it is. */
+export async function mountUpdate(id, cacheLimit = null, driveLetter = null) {
+  return invoke('mount_update', { id, cacheLimit, driveLetter });
+}
+
+/** Unmap. Without force, files not uploaded yet stop it: { removed: false, pending: [...] }. */
+export async function mountRemove(id, force = false) {
+  return invoke('mount_remove', { id, force });
+}
+
+/** Uploads, conflict copies and problems from mapped folders. */
+export async function onMountEvent(callback) {
+  if (!isDesktop) return () => {};
+  return listen('mount-event', (event) => callback(event.payload));
+}
