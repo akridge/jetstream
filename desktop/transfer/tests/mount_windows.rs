@@ -1,8 +1,8 @@
 //! "Map in Explorer" on real Windows (the Cloud Files API), against fake-gcs-server.
 //!
 //! Runs on Windows when FAKE_GCS_SERVER points to the emulator; skipped otherwise. Renames
-//! and deletes are done by another process (cmd), as Explorer would: the provider ignores its
-//! own process's changes, since those are how it keeps the folder current.
+//! and deletes are done by another process (cmd), as Explorer would: Windows doesn't call back
+//! for the provider's own listings, renames and deletes (which is how it keeps folders current).
 #![cfg(windows)]
 
 use std::net::TcpListener;
@@ -49,6 +49,15 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
         assert!(Instant::now() < deadline, "timed out waiting for: {what}");
         std::thread::sleep(Duration::from_millis(250));
     }
+}
+
+/// A folder's names as another program sees them (listing from this process doesn't make
+/// Windows ask the provider for the folder's contents).
+fn list(dir: &Path) -> Vec<String> {
+    let out = Command::new("cmd").args(["/C", "dir", "/b"]).current_dir(dir).output().unwrap();
+    let mut names: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+    names.sort();
+    names
 }
 
 fn cmd(args: &str, dir: &Path) {
@@ -102,13 +111,10 @@ fn map_open_save_rename_delete_conflict_and_free_up_space() {
 
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // Listing and opening.
-        let mut names: Vec<String> = std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
-        names.sort();
-        assert_eq!(names, ["a.txt", "sub"]);
+        assert_eq!(list(&root), ["a.txt", "sub"]);
         assert_eq!(std::fs::metadata(root.join("a.txt")).unwrap().len(), 5, "placeholders have the cloud size");
         assert_eq!(std::fs::read(root.join("a.txt")).unwrap(), b"hello");
-        let sub: Vec<String> = std::fs::read_dir(root.join("sub")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
-        assert_eq!(sub, ["b.txt"], "opening a folder lists it");
+        assert_eq!(list(&root.join("sub")), ["b.txt"], "opening a folder lists it");
         assert_eq!(std::fs::read(root.join("sub").join("b.txt")).unwrap().len(), 300_000);
 
         // Saving a new file and editing one.
