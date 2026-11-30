@@ -41,6 +41,7 @@ upload engine, in one window.
 - Folder insights and cloud cleanup.
 
 ### Windows
+- **Map in Explorer:** show a bucket or folder as a folder in File Explorer (and optionally a drive letter), OneDrive-style. Files download when opened and upload when saved; renames, moves and deletes happen in the bucket; edits that clash with someone else's are kept as conflict copies; downloaded copies stay under a space limit you set. No extra programs or admin rights.
 - **Portable build:** unzip and run, no install. Settings and history stay next to the app.
 - The app checks for new versions and says when one is available (turn this off in Settings), and shows what's new after an update.
 - **Notifications your way:** for every finished job, only for problems, or off, with quiet hours.

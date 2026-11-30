@@ -27,6 +27,8 @@ Select a file to see:
 
 If the bucket keeps deleted files (soft delete), **Recently deleted** lists them for restoring.
 
+On Windows, **Map in Explorer…** shows a bucket or folder as a folder in File Explorer: see [Map in Explorer](map-in-explorer.md).
+
 ## Cleanup
 
 **Cloud cleanup** finds junk left in a bucket: unfinished uploads (`.gstmp`), NAS thumbnail folders, `Thumbs.db`, `.DS_Store`, Office lock files and temporary files. Scanning changes nothing; you choose what to move to quarantine.

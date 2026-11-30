@@ -50,9 +50,9 @@ hide:
 
     ---
 
-    Browse buckets with thumbnails and a preview pane, rename, move, copy and restore, and build catalogs for OASIS.
+    Browse buckets with thumbnails and a preview pane, rename, move, copy and restore, and build catalogs for OASIS. On Windows, map a bucket into File Explorer, OneDrive-style.
 
-    [:octicons-arrow-right-24: Cloud storage](guides/cloud-storage.md)
+    [:octicons-arrow-right-24: Cloud storage](guides/cloud-storage.md) · [Map in Explorer](guides/map-in-explorer.md)
 
 -   :material-book-open-variant:{ .lg .middle } **Catalogs for OASIS and beyond**
 

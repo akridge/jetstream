@@ -49,6 +49,7 @@ nav:
       - Verification receipts: guides/receipts.md
       - File details: guides/file-details.md
       - Cloud storage: guides/cloud-storage.md
+      - Map in Explorer: guides/map-in-explorer.md
       - Catalogs: guides/catalogs.md
   - Help:
       - Troubleshooting: troubleshooting.md
