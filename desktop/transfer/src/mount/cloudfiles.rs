@@ -185,8 +185,13 @@ impl Shared {
                 self.event("problem", Some(path), format!("Couldn't make the folder in the cloud: {e}"));
                 return Err(Duration::from_secs(30));
             }
-            if let Ok(mut ph) = Placeholder::open(path) {
-                let _ = ph.convert_to_placeholder(ConvertOptions::default().mark_in_sync().blob(blob_for("folder")), None);
+            match Placeholder::options().write_access().exclusive().open(path) {
+                Ok(mut ph) => {
+                    if let Err(e) = ph.convert_to_placeholder(ConvertOptions::default().mark_in_sync().blob(blob_for("folder")), None) {
+                        self.event("status", Some(path), format!("Couldn't mark the folder as in sync ({e})"));
+                    }
+                }
+                Err(e) => self.event("status", Some(path), format!("Couldn't open the folder to mark it ({e})")),
             }
             let _ = self.state.listed(&prefix, now());
             // A folder moved or copied in brings its contents.
@@ -219,8 +224,10 @@ impl Shared {
         }
         match saved {
             Saved::Uploaded(info) | Saved::Unchanged(info) => {
-                if self.mark_in_sync(path, info.generation.as_deref().unwrap_or_default(), existing.is_some()).is_err() {
-                    return Err(QUIET); // still open; marked next time (the upload is a no-op then)
+                if let Err(e) = self.mark_in_sync(path, info.generation.as_deref().unwrap_or_default(), existing.is_some()) {
+                    // Usually still open in a program: marked next time (the upload is a no-op then).
+                    self.event("status", Some(path), format!("Uploaded; will mark it as in sync once it's closed ({e:#})"));
+                    return Err(QUIET);
                 }
                 self.status.lock().unwrap().last_upload = Some(now());
                 self.ok();
@@ -250,7 +257,8 @@ impl Shared {
 
     fn mark_in_sync(&self, path: &Path, generation: &str, is_placeholder: bool) -> Result<()> {
         let blob = blob_for(generation);
-        let mut ph = Placeholder::options().write_access().open(path)?;
+        // Converting and marking need the file to themselves.
+        let mut ph = Placeholder::options().write_access().exclusive().open(path).context("open")?;
         if is_placeholder {
             ph.update(UpdateOptions::default().mark_in_sync().blob(&blob), None)?;
         } else {
@@ -306,7 +314,7 @@ impl Shared {
                     let path = dir.join(&entry.name);
                     let time = file_time(entry.modified);
                     let blob = blob_for(&entry.generation);
-                    let updated = Placeholder::options().write_access().open(&path).and_then(|mut ph| {
+                    let updated = Placeholder::options().write_access().exclusive().open(&path).and_then(|mut ph| {
                         ph.update(
                             UpdateOptions::default()
                                 .metadata(Metadata::file().size(entry.size).written(time).changed(time))
