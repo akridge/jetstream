@@ -107,6 +107,8 @@ fn map_open_save_rename_delete_conflict_and_free_up_space() {
         assert_eq!(names, ["a.txt", "sub"]);
         assert_eq!(std::fs::metadata(root.join("a.txt")).unwrap().len(), 5, "placeholders have the cloud size");
         assert_eq!(std::fs::read(root.join("a.txt")).unwrap(), b"hello");
+        let sub: Vec<String> = std::fs::read_dir(root.join("sub")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+        assert_eq!(sub, ["b.txt"], "opening a folder lists it");
         assert_eq!(std::fs::read(root.join("sub").join("b.txt")).unwrap().len(), 300_000);
 
         // Saving a new file and editing one.

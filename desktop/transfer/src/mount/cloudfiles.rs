@@ -421,7 +421,10 @@ impl SyncFilter for Filter {
     fn fetch_placeholders(&self, request: Request, ticket: ticket::FetchPlaceholders, _info: info::FetchPlaceholders) -> CResult<()> {
         let s = &self.0;
         let dir = request.path();
-        let Some(prefix) = s.mapping.object_for(&dir, true) else { return Err(CloudErrorKind::NotUnderSyncRoot) };
+        let Some(prefix) = s.mapping.object_for(&dir, true) else {
+            s.event("problem", Some(&dir), "Windows asked for a folder outside the mapped folder.");
+            return Err(CloudErrorKind::NotUnderSyncRoot);
+        };
         let listing = match s.rt.block_on(remote::list(&s.client, &s.bucket.name, &prefix)) {
             Ok(listing) => listing,
             Err(e) => {
@@ -444,16 +447,24 @@ impl SyncFilter for Filter {
             })
             .map(|e| placeholder_for(e, s.mapping.read_only))
             .collect();
+        let count = placeholders.len();
         for batch in placeholders.chunks_mut(500) {
-            ticket.pass_with_placeholders(batch).map_err(|_| CloudErrorKind::Unsuccessful)?;
+            if let Err(e) = ticket.pass_with_placeholders(batch) {
+                s.event("problem", Some(&dir), format!("Couldn't show the folder's contents ({e})."));
+                return Err(CloudErrorKind::Unsuccessful);
+            }
         }
+        s.event("status", Some(&dir), format!("Listed {count} items"));
         Ok(())
     }
 
     fn fetch_data(&self, request: Request, ticket: ticket::FetchData, info: info::FetchData) -> CResult<()> {
         let s = &self.0;
         let path = request.path();
-        let object = s.mapping.object_for(&path, false).ok_or(CloudErrorKind::NotUnderSyncRoot)?;
+        let Some(object) = s.mapping.object_for(&path, false) else {
+            s.event("problem", Some(&path), "Windows asked for a file outside the mapped folder.");
+            return Err(CloudErrorKind::NotUnderSyncRoot);
+        };
         let generation = generation_in(request.file_blob()).unwrap_or_default();
         let size = request.file_size();
         let (required, optional) = (info.required_file_range(), info.optional_file_range());
@@ -472,7 +483,10 @@ impl SyncFilter for Filter {
             if data.is_empty() {
                 break;
             }
-            ticket.write_at(&data, offset).map_err(|_| CloudErrorKind::Unsuccessful)?;
+            if let Err(e) = ticket.write_at(&data, offset) {
+                s.event("problem", Some(&path), format!("Couldn't hand the download to Windows ({e})."));
+                return Err(CloudErrorKind::Unsuccessful);
+            }
             offset += data.len() as u64;
             let _ = ticket.report_progress(size, offset);
         }
